@@ -45,6 +45,9 @@ class Uscita:
         self.sovrascrivi = False  # dopo un '\r' il testo successivo rimpiazza la riga
 
     def write(self, s: str) -> int:
+        if self.lavoro.eco:  # copia anche sul terminale/log (usato in Docker)
+            sys.__stdout__.write(s)
+            sys.__stdout__.flush()
         with self.lavoro.lock:
             for k, parte in enumerate(s.split("\r")):
                 if k:
@@ -65,8 +68,9 @@ class Uscita:
 class Lavoro:
     """Una sola operazione alla volta, eseguita in un thread separato."""
 
-    def __init__(self):
+    def __init__(self, eco: bool = False):
         self.lock = threading.Lock()
+        self.eco = eco
         self.testo = ""
         self.in_corso = False
         self.titolo = ""
@@ -440,6 +444,14 @@ def ip_locale() -> str:
     return "127.0.0.1"
 
 
+def codice_accesso(cfg: dict) -> tuple[str, bool]:
+    """(codice, è_casuale): quello del config o uno casuale di 6 cifre."""
+    codice = str(cfg.get("interfaccia", {}).get("codice_accesso", "")).strip()
+    if codice:
+        return codice, False
+    return f"{secrets.randbelow(10**6):06d}", True
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -451,10 +463,7 @@ def main() -> None:
     args = ap.parse_args()
 
     cfg = pulizia.carica_config(args.config)  # verifica subito che il config sia valido
-    codice = str(cfg.get("interfaccia", {}).get("codice_accesso", "")).strip()
-    codice_casuale = not codice
-    if codice_casuale:
-        codice = f"{secrets.randbelow(10**6):06d}"
+    codice, codice_casuale = codice_accesso(cfg)
 
     host = "127.0.0.1" if args.solo_pc else "0.0.0.0"
     srv = Server((host, args.porta), args.config.resolve(), codice)

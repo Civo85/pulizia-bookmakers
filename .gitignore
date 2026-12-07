@@ -5,3 +5,5 @@ mittenti.txt
 
 __pycache__/
 *.pyc
+dati/
+stato.json

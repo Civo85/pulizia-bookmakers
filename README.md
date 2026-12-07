@@ -47,6 +47,26 @@ nella pagina. La finestra del terminale deve restare aperta mentre la usi.
 - `--solo-pc` rende la pagina raggiungibile solo dal PC.
 - Le password restano sul PC: il telefono vede solo la pagina.
 
+## Con Docker (PC sempre acceso) — consigliato
+Un container tiene sempre accesa l'interfaccia web e lancia da solo l'analisi
+promo agli orari di `[analisi] orari` (default `["08:00"]`). La pulizia non
+parte mai da sola.
+
+    git clone https://github.com/Civo85/pulizia-bookmakers
+    cd pulizia-bookmakers
+    mkdir dati
+    cp /percorso/del/tuo/config.toml dati/
+    docker compose up -d --build
+
+- Interfaccia: `http://IP-DEL-PC-DOCKER:8765` (codice: imposta
+  `[interfaccia] codice_accesso` nel config, altrimenti è casuale e lo trovi nel log).
+- Log: `docker compose logs -f`
+- Aggiornare: `git pull && docker compose up -d --build`
+- Modifiche a `dati/config.toml` valgono subito, senza riavviare.
+- Se il container era spento all'orario dell'analisi, la recupera appena
+  riparte (entro 12 ore), senza mai mandare la mail due volte (`dati/stato.json`).
+- In questo caso i file `.bat` di Windows non servono.
+
 ## Analisi promo automatica (ogni mattina)
 In `config.toml` aggiungi la sezione `[analisi]` (vedi `config.example.toml`)
 con l'account da analizzare. Poi prova:

@@ -1,0 +1,13 @@
+services:
+  pulizia-bookmakers:
+    build: .
+    container_name: pulizia-bookmakers
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    volumes:
+      # Metti config.toml dentro la cartella dati/ accanto a questo file.
+      # Lì finiranno anche mittenti.txt e stato.json.
+      - ./dati:/dati
+    environment:
+      - TZ=Europe/Rome

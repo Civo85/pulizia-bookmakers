@@ -109,5 +109,20 @@ class TestInterfaccia(unittest.TestCase):
         self.assertEqual(lavoro.testo, "  5 mail\n  ...500/500\nfine\n")
 
 
+class TestServizio(unittest.TestCase):
+    def test_orari_e_recupero(self):
+        import datetime as dt
+        import servizio
+        orari = [dt.time(8, 0)]
+        giorno = dt.date(2026, 12, 7)
+        alle = lambda h, m=0: dt.datetime.combine(giorno, dt.time(h, m))  # noqa: E731
+        self.assertIsNone(servizio.da_eseguire(alle(7, 59), orari, {}))
+        self.assertEqual(servizio.da_eseguire(alle(8), orari, {}), "2026-12-07 08:00")
+        self.assertEqual(servizio.da_eseguire(alle(15), orari, {}), "2026-12-07 08:00")  # recupero
+        self.assertIsNone(servizio.da_eseguire(alle(21), orari, {}))                     # troppo tardi
+        fatto = {"eseguite": ["2026-12-07 08:00"]}
+        self.assertIsNone(servizio.da_eseguire(alle(9), orari, fatto))                   # niente doppioni
+
+
 if __name__ == "__main__":
     unittest.main()

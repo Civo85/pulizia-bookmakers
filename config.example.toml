@@ -85,3 +85,4 @@ account = "secondo.account@gmail.com"   # deve essere uno degli [[account]] sopr
 giorni_recenti = 14     # analizza le mail arrivate negli ultimi N giorni
 giorni_scadenza = 3     # "in scadenza" = scade entro N giorni
 invia_se_vuoto = false  # true = manda la mail anche se non c'è niente
+orari = ["08:00"]      # solo con Docker (servizio.py): es. ["08:00", "18:30"]

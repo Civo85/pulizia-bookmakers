@@ -1,0 +1,7 @@
+dati/
+config.toml
+mittenti.txt
+*.log
+.git
+tests/
+__pycache__/
