@@ -70,3 +70,9 @@ parole_inutili = [
   "novità", "newsletter", "pronostic", "risultati", "highlights",
   "calendario", "palinsesto", "scarica l'app",
 ]
+
+# Facoltativo: codice per entrare nell'interfaccia web (interfaccia.py).
+# Se manca, a ogni avvio viene generato un codice casuale mostrato nel terminale.
+# Scegline uno non banale: chiunque sia sul tuo Wi-Fi può raggiungere la pagina.
+# [interfaccia]
+# codice_accesso = "scegli-un-codice"

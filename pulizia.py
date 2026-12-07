@@ -466,20 +466,24 @@ def main() -> None:
     if args.mittenti:
         elenca_mittenti(cfg, args.config.with_name("mittenti.txt"), args.minimo)
         return
-    if not args.esegui:
-        print("MODALITÀ PROVA: nessuna mail verrà toccata. Usa --esegui per agire davvero.")
+    _, errori = esegui_su_account(cfg, args.esegui, not args.silenzioso)
+    sys.exit(1 if errori else 0)
 
+
+def esegui_su_account(cfg: dict, esegui: bool, dettagli: bool) -> tuple[int, int]:
+    """Pulizia/filtro su tutti gli account di cfg. Restituisce (totale, errori)."""
+    if not esegui:
+        print("MODALITÀ PROVA: nessuna mail verrà toccata. Usa --esegui per agire davvero.")
     totale, errori = 0, 0
     for account in cfg["account"]:
         try:
-            totale += elabora_account(account, cfg, args.esegui, not args.silenzioso)
+            totale += elabora_account(account, cfg, esegui, dettagli)
         except Exception as e:
             errori += 1
             print(f"  ERRORE: {e}")
-
-    azione = "gestite" if args.esegui else "da gestire (anteprima)"
+    azione = "gestite" if esegui else "da gestire (anteprima)"
     print(f"\nTotale mail {azione}: {totale}" + (f" — account con errori: {errori}" if errori else ""))
-    sys.exit(1 if errori else 0)
+    return totale, errori
 
 
 if __name__ == "__main__":

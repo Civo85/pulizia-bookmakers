@@ -99,5 +99,15 @@ class TestPulizia(unittest.TestCase):
         self.assertIn('from:"Star Casino"', pulizia.costruisci_query(cfg))
 
 
+class TestInterfaccia(unittest.TestCase):
+    def test_avanzamento_sovrascrive_la_riga(self):
+        import interfaccia
+        lavoro = interfaccia.Lavoro()
+        u = interfaccia.Uscita(lavoro)
+        for s in ["  5 mail\n", "  ...200/500", "\r", "  ...500/500", "\r", "\n", "fine\n"]:
+            u.write(s)
+        self.assertEqual(lavoro.testo, "  5 mail\n  ...500/500\nfine\n")
+
+
 if __name__ == "__main__":
     unittest.main()

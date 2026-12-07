@@ -29,6 +29,22 @@ Python 3.11+.
 
 Su Windows usa `py` al posto di `python3`.
 
+## Interfaccia web (anche dal telefono)
+    python3 interfaccia.py          # su Windows: doppio clic su avvia_interfaccia.bat
+
+Nel terminale compaiono l'indirizzo e il codice di accesso. Dal PC apri
+`http://localhost:8765`; dal telefono, collegato allo **stesso Wi-Fi**, apri
+l'indirizzo `http://192.168.x.x:8765` mostrato. Scegli gli account con le
+caselle, l'operazione (anteprima, esegui, elenco mittenti) e leggi i risultati
+nella pagina. La finestra del terminale deve restare aperta mentre la usi.
+
+- Al primo avvio Windows chiede se consentire l'accesso alla rete: scegli
+  **Reti private**.
+- Il codice di accesso è casuale a ogni avvio; per averne uno fisso aggiungi in
+  `config.toml` la sezione `[interfaccia]` con `codice_accesso = "..."`.
+- `--solo-pc` rende la pagina raggiungibile solo dal PC.
+- Le password restano sul PC: il telefono vede solo la pagina.
+
 ## Esecuzione automatica mensile
 - **Windows**: Utilità di pianificazione → Crea attività di base → Mensile →
   Programma `py`, argomenti `pulizia.py --esegui -q`, "Inizia in" = questa cartella.
