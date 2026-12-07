@@ -1,0 +1,72 @@
+# Copia questo file come config.toml e compila i tuoi account.
+#
+# Per ogni account Gmail serve una "password per le app" (NON la password normale):
+#   1. Attiva la verifica in due passaggi: https://myaccount.google.com/security
+#   2. Crea la password per le app:    https://myaccount.google.com/apppasswords
+#   3. Incollala qui sotto (16 caratteri, gli spazi non contano)
+# In alternativa lascia password vuota e imposta una variabile d'ambiente,
+# es. per "mario.rossi@gmail.com" -> GMAIL_PW_MARIO_ROSSI
+
+# Mail più vecchie di... (sintassi Gmail: 2m = 2 mesi, 60d = 60 giorni, 1y = 1 anno)
+eta_minima = "2m"
+
+[[account]]
+email = "primo.account@gmail.com"
+password = "abcd efgh ijkl mnop"
+
+[[account]]
+email = "secondo.account@gmail.com"
+password = ""
+# Con questa riga l'account usa il FILTRO PROMO invece della pulizia:
+# promo inutili -> Cestino subito, promo interessanti -> etichetta "Promo bonus".
+filtro_promo = true
+
+# Mittenti considerati bookmaker. Ogni voce può essere:
+#   - un dominio (snai.it: copre anche i sottodomini tipo news.snai.it)
+#   - il nome del mittente come appare in Gmail (Fastbet, BETWIN360)
+# Aggiungi/togli liberamente.
+[bookmakers]
+domini = [
+  "fastbet", "netwin", "sundbet", "ninjabet", "mylotteriesplay",
+  "betwin360", "crypto.com",
+  "snai.it", "sisal.it", "sisal.com", "eurobet.it", "goldbet.it",
+  "lottomatica.it", "better.it", "bet365.it", "bet365.com", "betfair.it",
+  "williamhill.it", "starcasino.it", "starvegas.it", "pokerstars.it",
+  "888.it", "unibet.it", "leovegas.it", "betflag.it", "planetwin365.it",
+  "admiralbet.it", "netbet.it", "betway.it", "vincitu.it", "eplay24.it",
+  "betsson.it", "bwin.it", "giocodigitale.it", "stanleybet.it",
+  "domusbet.it", "betaland.it", "marathonbet.it", "sportitaliabet.it",
+]
+
+# Le mail il cui OGGETTO contiene una di queste parole NON vengono toccate
+# (mail di iscrizione / conferma account / sicurezza).
+[protezione]
+parole_oggetto = [
+  "benvenuto", "benvenuta", "welcome", "registrazione", "iscrizione",
+  "conferma", "confermare", "attiva", "attivazione", "verifica",
+  "verificare", "apertura conto", "conto di gioco", "codice",
+  "password", "credenziali", "documento", "documenti",
+]
+
+# Facoltativo: personalizza il filtro promo. Se togli questa sezione lo script
+# usa liste predefinite simili. Le parole si cercano nell'OGGETTO della mail;
+# se ci sono sia parole inutili che interessanti, vince "inutile".
+[filtro_promo]
+etichetta = "Promo bonus"
+non_classificate = "lascia"   # oppure "cestino"
+parole_interessanti = [
+  "ricarica", "ricarichi", "deposito", "deposita", "versamento",
+  "bonus", "freebet", "free bet", "scommessa gratuita", "scommesse gratis",
+  "rimborso", "rimborsiamo", "cashback", "giri gratis", "free spin",
+  "freespin", "quota maggiorata", "quote maggiorate", "quota boost",
+  "raddoppia", "raddoppiamo", "gioca e ricevi", "ti regaliamo",
+  "in regalo", "omaggio", "gratis",
+]
+parole_inutili = [
+  "sondaggio", "questionario", "la tua opinione", "cosa ne pensi",
+  "feedback", "recensione", "valuta", "classifica", "classifiche",
+  "leaderboard", "torneo", "tornei", "scopri i nostri giochi",
+  "nuovi giochi", "nuovo gioco", "nuove slot", "nuova slot", "guarda",
+  "novità", "newsletter", "pronostic", "risultati", "highlights",
+  "calendario", "palinsesto", "scarica l'app",
+]

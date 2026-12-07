@@ -1,0 +1,7 @@
+# Dati personali: MAI su GitHub
+config.toml
+mittenti.txt
+*.log
+
+__pycache__/
+*.pyc
