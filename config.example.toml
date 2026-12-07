@@ -76,3 +76,12 @@ parole_inutili = [
 # Scegline uno non banale: chiunque sia sul tuo Wi-Fi può raggiungere la pagina.
 # [interfaccia]
 # codice_accesso = "scegli-un-codice"
+
+# Analisi automatica delle promo (analisi.py): ogni mattina cerca le promo
+# "buone" e quelle in scadenza e ti manda una mail di riepilogo. Solo lettura.
+[analisi]
+account = "secondo.account@gmail.com"   # deve essere uno degli [[account]] sopra
+# destinatario = "altro@gmail.com"      # default: lo stesso account
+giorni_recenti = 14     # analizza le mail arrivate negli ultimi N giorni
+giorni_scadenza = 3     # "in scadenza" = scade entro N giorni
+invia_se_vuoto = false  # true = manda la mail anche se non c'è niente

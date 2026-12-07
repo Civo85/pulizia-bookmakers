@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
+import analisi
 import pulizia
 
 PORTA = 8765
@@ -207,12 +208,19 @@ class Gestore(BaseHTTPRequestHandler):
         except Exception as e:
             return self._json({"errore": str(e)}, 400)
 
+        op = richiesta.get("operazione")
+        if op == "analisi":  # usa l'account di [analisi], non le caselle
+            invia = bool(richiesta.get("invia"))
+            titolo = "Analisi promo" + (" con invio mail" if invia else "")
+            if not self.server.lavoro.avvia(titolo, lambda: analisi.esegui_analisi(cfg, invia)):
+                return self._json({"errore": "C'è già un'operazione in corso."}, 409)
+            return self._json({"ok": True})
+
         scelti = {int(i) for i in richiesta.get("account", [])}
         cfg["account"] = [a for i, a in enumerate(cfg["account"]) if i in scelti]
         if not cfg["account"]:
             return self._json({"errore": "Seleziona almeno un account."}, 400)
 
-        op = richiesta.get("operazione")
         dettagli = bool(richiesta.get("dettagli", True))
         if op == "anteprima":
             titolo, fn = "Anteprima", lambda: pulizia.esegui_su_account(cfg, False, dettagli)
@@ -310,6 +318,10 @@ PAGINA = """<!doctype html><html lang="it"><head><meta charset="utf-8">
     <span>Elenco mittenti<span class="desc">Tutti i mittenti, con la riga pronta da incollare nel config. Non tocca nulla.</span></span></label>
   <label class="riga" id="riga-minimo" hidden><span class="email">Solo mittenti con almeno</span>
     <input type="number" id="minimo" min="1" value="1"><span>mail</span></label>
+  <label class="riga"><input type="radio" name="op" value="analisi">
+    <span>Analisi promo<span class="desc">Promo buone e in scadenza dell'account in [analisi] del config (le caselle sopra non contano). Non tocca nulla.</span></span></label>
+  <label class="riga" id="riga-invia" hidden><input type="checkbox" id="invia">
+    <span>Invia anche la mail di riepilogo</span></label>
   <label class="riga" id="riga-dettagli"><input type="checkbox" id="dettagli" checked>
     <span>Elenca le singole mail</span></label>
   <div class="azioni" style="margin-top:10px">
@@ -333,10 +345,11 @@ function op() { return document.querySelector("input[name=op]:checked").value; }
 
 function aggiornaPulsante() {
   const o = op();
-  avvia.textContent = {anteprima: "Avvia anteprima", esegui: "Esegui davvero", mittenti: "Elenca mittenti"}[o];
+  avvia.textContent = {anteprima: "Avvia anteprima", esegui: "Esegui davvero", mittenti: "Elenca mittenti", analisi: "Analizza promo"}[o];
   avvia.className = o === "esegui" ? "pericolo" : "";
   $("#riga-minimo").hidden = o !== "mittenti";
-  $("#riga-dettagli").hidden = o === "mittenti";
+  $("#riga-dettagli").hidden = o === "mittenti" || o === "analisi";
+  $("#riga-invia").hidden = o !== "analisi";
 }
 document.querySelectorAll("input[name=op]").forEach(r => r.addEventListener("change", aggiornaPulsante));
 
@@ -393,10 +406,10 @@ async function controlla() {
 
 avvia.onclick = async () => {
   const account = [...document.querySelectorAll("#account input:checked")].map(x => +x.value);
-  if (!account.length) { stato.className = "stato err"; stato.textContent = "Seleziona almeno un account."; return; }
+  if (!account.length && op() !== "analisi") { stato.className = "stato err"; stato.textContent = "Seleziona almeno un account."; return; }
   if (op() === "esegui" && !confirm(`Agire davvero su ${account.length} account?\\nLe mail andranno nel Cestino (recuperabili per 30 giorni).`)) return;
   try {
-    await api("/api/avvia", {account, operazione: op(), dettagli: $("#dettagli").checked, minimo: +$("#minimo").value});
+    await api("/api/avvia", {account, operazione: op(), dettagli: $("#dettagli").checked, invia: $("#invia").checked, minimo: +$("#minimo").value});
     out.scrollTop = 0;
     controlla();
   } catch (e) { stato.className = "stato err"; stato.textContent = e.message; }

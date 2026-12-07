@@ -8,6 +8,8 @@ Script Python che si collega a più account Gmail e gestisce le mail dei bookmak
   (bonus ricarica, freebet, cashback...) ricevono l'etichetta "Promo bonus",
   quelle inutili (sondaggi, classifiche, "scopri i nostri giochi"...) vanno
   subito nel Cestino.
+- **Analisi promo** (`analisi.py`, automatica ogni mattina): trova le promo
+  buone e quelle in scadenza e ti manda una mail di riepilogo. Solo lettura.
 - **Elenco mittenti** (`--mittenti`): mostra tutti i mittenti delle tue mail, per
   decidere quali aggiungere alla lista dei bookmaker.
 
@@ -45,7 +47,36 @@ nella pagina. La finestra del terminale deve restare aperta mentre la usi.
 - `--solo-pc` rende la pagina raggiungibile solo dal PC.
 - Le password restano sul PC: il telefono vede solo la pagina.
 
-## Esecuzione automatica mensile
+## Analisi promo automatica (ogni mattina)
+In `config.toml` aggiungi la sezione `[analisi]` (vedi `config.example.toml`)
+con l'account da analizzare. Poi prova:
+
+    python3 analisi.py --prova     # mostra il riepilogo, non invia nulla
+    python3 analisi.py             # analizza e invia la mail di riepilogo
+
+La mail parte dallo stesso account (stessa password per le app) e arriva
+all'account stesso, o a `destinatario` se indicato. Contiene prima le promo
+in scadenza entro `giorni_scadenza` giorni, poi le altre promo buone, ognuna
+con il link per aprirla in Gmail. Le promo già scadute e quelle inutili
+(classifiche, sondaggi...) non compaiono.
+
+**Pianificazione su Windows**: doppio clic su `pianifica_analisi.bat`. Crea
+l'attività "Analisi promo bookmaker" che ogni giorno alle 8:00 lancia
+`analisi_giornaliera.bat` (se il PC è spento, parte all'accensione). L'esito
+di ogni esecuzione è in `analisi.log`.
+
+Se il `.bat` non funziona, creala a mano: Utilità di pianificazione → Crea
+attività di base → Giornaliera, 8:00 → Avvio programma
+`analisi_giornaliera.bat` (con "Inizia in" = questa cartella); poi nelle
+proprietà, scheda Impostazioni, spunta "Esegui l'attività appena possibile
+dopo l'avvio pianificato non eseguito".
+
+Come riconosce le scadenze: date e frasi nel testo della mail ("fino al
+15/12", "scade il 10 dicembre", "solo oggi", "entro domenica", "ultime 48
+ore"); se ce ne sono più d'una vale la più vicina. È un riconoscimento
+automatico: controlla sempre le condizioni nella mail originale.
+
+## Esecuzione automatica mensile della pulizia
 - **Windows**: Utilità di pianificazione → Crea attività di base → Mensile →
   Programma `py`, argomenti `pulizia.py --esegui -q`, "Inizia in" = questa cartella.
 - **Mac/Linux** (`crontab -e`):
