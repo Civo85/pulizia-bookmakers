@@ -100,6 +100,7 @@ def main() -> None:
 
     srv = interfaccia.Server(("0.0.0.0", args.porta), args.config.resolve(), codice)
     srv.lavoro = interfaccia.Lavoro(eco=True)
+    srv.pianificazione = True
 
     an = cfg.get("analisi", {})
     print(f"Servizio avviato — {dt.datetime.now():%d/%m/%Y %H:%M} (fuso: {time.tzname[0]})")

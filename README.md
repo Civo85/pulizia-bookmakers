@@ -32,6 +32,18 @@ Python 3.11+.
 Su Windows usa `py` al posto di `python3`.
 
 ## Interfaccia web (anche dal telefono)
+La pagina ha due schede:
+- **Pulizia**: account da spuntare, operazioni (anteprima, esegui davvero,
+  elenco mittenti) e l'elenco dei **mittenti bookmaker** modificabile
+  (aggiungi, togli, incolla la riga di "Elenco mittenti").
+- **Analisi**: analisi promo con eventuale invio della mail, **orari** dell'invio
+  automatico (con Docker) e **parole chiave** delle promo buone e inutili.
+
+Le modifiche fatte dalla pagina vengono scritte in `config.toml` cambiando
+solo la lista interessata (password, commenti e resto restano intatti); la
+versione precedente viene salvata in `config.toml.bak`. I domini di posta
+personale (gmail.com, libero.it...) vengono rifiutati.
+
     python3 interfaccia.py          # su Windows: doppio clic su avvia_interfaccia.bat
 
 Nel terminale compaiono l'indirizzo e il codice di accesso. Dal PC apri

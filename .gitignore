@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 dati/
 stato.json
+config.toml.bak
+config.toml.tmp
+*.bak

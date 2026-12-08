@@ -9,7 +9,7 @@ ENV TZ=Europe/Rome \
     PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /app
-COPY pulizia.py analisi.py interfaccia.py servizio.py ./
+COPY pulizia.py analisi.py interfaccia.py servizio.py modifica_config.py ./
 
 # config.toml (con le password) NON è nell'immagine: si monta in /dati
 VOLUME ["/dati"]
