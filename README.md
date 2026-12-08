@@ -92,6 +92,13 @@ in scadenza entro `giorni_scadenza` giorni, poi le altre promo buone, ognuna
 con il link per aprirla in Gmail. Le promo già scadute e quelle inutili
 (classifiche, sondaggi...) non compaiono.
 
+L'analisi ragiona per settimana (lunedì–domenica):
+- promo ricevute da lunedì: sempre proposte; se non indicano una scadenza
+  valgono fino a domenica ("fine settimana");
+- promo delle settimane precedenti: proposte solo se hanno una scadenza
+  scritta non ancora passata (promo a cavallo di settimana), cercate fino a
+  `giorni_recenti` giorni fa (default 30).
+
 **Pianificazione su Windows**: doppio clic su `pianifica_analisi.bat`. Crea
 l'attività "Analisi promo bookmaker" che ogni giorno alle 8:00 lancia
 `analisi_giornaliera.bat` (se il PC è spento, parte all'accensione). L'esito

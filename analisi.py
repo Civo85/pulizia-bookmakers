@@ -42,7 +42,8 @@ MAX_TESTO = 6000  # caratteri di testo analizzati per mail
 ANALISI_DEFAULT = {
     "account": "",            # account da analizzare (obbligatorio)
     "destinatario": "",       # a chi mandare il riepilogo (default: lo stesso account)
-    "giorni_recenti": 14,     # guarda le mail arrivate negli ultimi N giorni
+    "giorni_recenti": 30,     # promo delle settimane prima: cercate fino a N giorni fa,
+                              # proposte solo se la scadenza scritta non è ancora passata
     "giorni_scadenza": 3,     # "in scadenza" = scade entro N giorni
     "invia_se_vuoto": False,  # mandare la mail anche se non c'è niente da segnalare
 }
@@ -185,6 +186,8 @@ class Promo:
     ricevuta: dt.date
     scadenza: dt.date | None
     link: str
+    presunta: bool = False  # nessuna scadenza nel testo: vale fino a domenica
+
 
     def giorni_rimasti(self, oggi: dt.date) -> int | None:
         return None if self.scadenza is None else (self.scadenza - oggi).days
@@ -201,13 +204,28 @@ def classifica_promo(oggetto: str, testo: str, filtro: dict) -> bool:
             and not pulizia.contiene(inizio, filtro["parole_inutili"]))
 
 
-def leggi_promo(conn, cfg: dict, account_email: str) -> tuple[list[Promo], int]:
-    """Restituisce (promo buone non scadute, quante mail analizzate)."""
-    an = cfg["analisi"]
+def settimana(oggi: dt.date) -> tuple[dt.date, dt.date]:
+    """(lunedì, domenica) della settimana di `oggi`."""
+    lunedi = oggi - dt.timedelta(days=oggi.weekday())
+    return lunedi, lunedi + dt.timedelta(days=6)
+
+
+def leggi_promo(conn, cfg: dict, account_email: str,
+                oggi: dt.date | None = None) -> tuple[list[Promo], int]:
+    """Promo buone non scadute. Restituisce (promo, quante mail analizzate).
+
+    - ricevute da lunedì: sempre; senza scadenza scritta valgono fino a domenica
+    - ricevute le settimane prima: solo se hanno una scadenza scritta non passata
+      (promo "a cavallo" di settimana)
+    """
     filtro = cfg["filtro_promo"]
-    query = f"({pulizia._mittenti(cfg)}) newer_than:{int(an['giorni_recenti'])}d"
-    uids = pulizia.cerca(conn, query)
-    oggi = dt.date.today()
+    oggi = oggi or dt.date.today()
+    lunedi, domenica = settimana(oggi)
+    indietro = max(0, int(cfg.get("analisi", {}).get("giorni_recenti", 30)))
+    inizio = min(lunedi, oggi - dt.timedelta(days=indietro))
+    # after: con un timestamp (secondi) usa il nostro fuso orario, non quello di Google
+    dal = int(dt.datetime.combine(inizio, dt.time()).timestamp())
+    uids = pulizia.cerca(conn, f"({pulizia._mittenti(cfg)}) after:{dal}")
     buone: list[Promo] = []
     for i in range(0, len(uids), BATCH_CORPI):
         gruppo = b",".join(uids[i:i + BATCH_CORPI]).decode()
@@ -223,26 +241,31 @@ def leggi_promo(conn, cfg: dict, account_email: str) -> tuple[list[Promo], int]:
             if not classifica_promo(oggetto, testo, filtro):
                 continue
             try:
-                ricevuta = parsedate_to_datetime(msg.get("Date")).date()
+                ricevuta = parsedate_to_datetime(msg.get("Date")).astimezone().date()
             except (TypeError, ValueError):
                 ricevuta = oggi
             scadenza = trova_scadenza(f"{oggetto}\n{testo}", ricevuta)
-            if scadenza and scadenza < oggi:
+            presunta = scadenza is None
+            if presunta:
+                if ricevuta < lunedi:
+                    continue  # settimana precedente e nessuna scadenza scritta: non più proposta
+                scadenza = domenica  # le promo dei bookmaker girano sulla settimana
+            if scadenza < oggi:
                 continue  # già scaduta
             nome, indirizzo = parseaddr(pulizia.decodifica(msg.get("From")))
             m = re.search(rb"X-GM-MSGID (\d+)", parte[0])
             link = (f"https://mail.google.com/mail/?authuser={account_email}#all/{int(m.group(1)):x}"
                     if m else "https://mail.google.com/")
-            buone.append(Promo(nome or indirizzo, oggetto, ricevuta, scadenza, link))
+            buone.append(Promo(nome or indirizzo, oggetto, ricevuta, scadenza, link, presunta))
     return buone, len(uids)
 
 
 def ordina(promo: list[Promo], oggi: dt.date, soglia: int) -> tuple[list[Promo], list[Promo]]:
     """Divide in (in scadenza, altre buone), le prime ordinate per scadenza."""
+    chiave = lambda p: (p.scadenza or dt.date.max, p.presunta, -p.ricevuta.toordinal())  # noqa: E731
     in_scadenza = sorted((p for p in promo if p.scadenza and (p.scadenza - oggi).days <= soglia),
-                         key=lambda p: p.scadenza)
-    altre = [p for p in promo if p not in in_scadenza]
-    altre.sort(key=lambda p: (p.scadenza or dt.date.max, -p.ricevuta.toordinal()))
+                         key=chiave)
+    altre = sorted((p for p in promo if p not in in_scadenza), key=chiave)
     return in_scadenza, altre
 
 
@@ -256,11 +279,14 @@ def quando(p: Promo, oggi: dt.date) -> str:
     if n is None:
         return "scadenza non indicata"
     data = f"{GIORNI_IT[p.scadenza.weekday()]} {p.scadenza:%d/%m}"
+    if p.presunta:
+        data += ", fine settimana"
     return {0: f"SCADE OGGI ({data})", 1: f"scade domani ({data})"}.get(n, f"scade {data} (tra {n} giorni)")
 
 
 def riepilogo_testo(in_scad: list[Promo], altre: list[Promo], oggi: dt.date, soglia: int) -> str:
-    righe = [f"Promo bookmaker — {oggi:%d/%m/%Y}", ""]
+    lunedi, domenica = settimana(oggi)
+    righe = [f"Promo della settimana {lunedi:%d/%m} – {domenica:%d/%m} (aggiornato {oggi:%d/%m})", ""]
     righe.append(f"IN SCADENZA (entro {soglia} giorni): {len(in_scad)}")
     for p in in_scad:
         righe += [f"  • {quando(p, oggi)} — {p.bookmaker}: {p.oggetto}", f"    {p.link}"]
@@ -273,6 +299,7 @@ def riepilogo_testo(in_scad: list[Promo], altre: list[Promo], oggi: dt.date, sog
 
 def riepilogo_html(in_scad: list[Promo], altre: list[Promo], oggi: dt.date, soglia: int) -> str:
     e = html.escape
+    lunedi, domenica = settimana(oggi)
 
     def blocco(p: Promo, evidenzia: bool) -> str:
         colore = "#c62f2f" if evidenzia and p.giorni_rimasti(oggi) in (0, 1) else "#5b6475"
@@ -291,13 +318,16 @@ def riepilogo_html(in_scad: list[Promo], altre: list[Promo], oggi: dt.date, sogl
 
     return (f'<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;'
             f'max-width:640px;margin:0 auto;padding:8px 4px">'
-            f'<h1 style="font-size:20px;margin:0 0 4px;color:#1d2433">Promo bookmaker</h1>'
-            f'<div style="color:#5b6475;font-size:13px">{oggi:%d/%m/%Y}</div>'
+            f'<h1 style="font-size:20px;margin:0 0 4px;color:#1d2433">Promo della settimana</h1>'
+            f'<div style="color:#5b6475;font-size:13px">lunedì {lunedi:%d/%m} – domenica {domenica:%d/%m}'
+            f' · aggiornato {GIORNI_IT[oggi.weekday()]} {oggi:%d/%m}</div>'
             + sezione(f"⏰ In scadenza (entro {soglia} giorni) — {len(in_scad)}", in_scad, True,
                       "Nessuna promo buona in scadenza.")
             + sezione(f"✅ Altre promo buone — {len(altre)}", altre, False, "Nessuna.")
             + '<p style="color:#8a93a3;font-size:11px;margin-top:24px">Generato da '
-              'pulizia-bookmakers/analisi.py. Scadenze riconosciute automaticamente dal testo: '
+              'pulizia-bookmakers/analisi.py. Promo ricevute da lunedì (senza scadenza scritta '
+              'valgono fino a domenica) e promo delle settimane prima con una scadenza scritta '
+              'non ancora passata. Scadenze riconosciute automaticamente dal testo: '
               'controlla sempre le condizioni nella mail originale.</p></div>')
 
 
@@ -313,7 +343,7 @@ def invia(account: dict, destinatario: str, oggetto: str, testo: str, corpo_html
         s.send_message(msg)
 
 
-def esegui_analisi(cfg: dict, invia_mail: bool) -> bool:
+def esegui_analisi(cfg: dict, invia_mail: bool, oggi: dt.date | None = None) -> bool:
     """Analizza e (se richiesto) invia il riepilogo. True se tutto ok."""
     an = {**ANALISI_DEFAULT, **cfg.get("analisi", {})}
     cfg["analisi"] = an
@@ -325,14 +355,15 @@ def esegui_analisi(cfg: dict, invia_mail: bool) -> bool:
         print(f"ERRORE: l'account {an['account']} di [analisi] non è tra gli [[account]] del config.")
         return False
 
-    oggi = dt.date.today()
+    oggi = oggi or dt.date.today()
     soglia = int(an["giorni_scadenza"])
-    print(f"=== Analisi promo: {account['email']} (ultimi {an['giorni_recenti']} giorni) ===")
+    lunedi, domenica = settimana(oggi)
+    print(f"=== Analisi promo: {account['email']} (settimana {lunedi:%d/%m} – {domenica:%d/%m}) ===")
     conn = imaplib.IMAP4_SSL(pulizia.IMAP_HOST)
     try:
         conn.login(account["email"], pulizia.password_per(account))
         conn.select(f'"{pulizia.cartella_speciale(conn, chr(92) + "All")}"', readonly=True)
-        promo, analizzate = leggi_promo(conn, cfg, account["email"])
+        promo, analizzate = leggi_promo(conn, cfg, account["email"], oggi)
     finally:
         try:
             conn.logout()
@@ -351,8 +382,8 @@ def esegui_analisi(cfg: dict, invia_mail: bool) -> bool:
         print("\nNiente da segnalare: mail non inviata.")
         return True
     destinatario = an["destinatario"] or account["email"]
-    oggetto = (f"Promo bookmaker {oggi:%d/%m}: {len(in_scad)} in scadenza, "
-               f"{len(altre)} altre buone")
+    oggetto = (f"Promo della settimana ({GIORNI_IT[oggi.weekday()]} {oggi:%d/%m}): "
+               f"{len(in_scad)} in scadenza, {len(altre)} altre buone")
     invia(account, destinatario, oggetto, testo, riepilogo_html(in_scad, altre, oggi, soglia))
     print(f"\nRiepilogo inviato a {destinatario}.")
     return True

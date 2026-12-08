@@ -82,7 +82,10 @@ parole_inutili = [
 [analisi]
 account = "secondo.account@gmail.com"   # deve essere uno degli [[account]] sopra
 # destinatario = "altro@gmail.com"      # default: lo stesso account
-giorni_recenti = 14     # analizza le mail arrivate negli ultimi N giorni
+# Promo ricevute da lunedì: sempre (senza scadenza scritta valgono fino a domenica).
+# Promo delle settimane prima: solo se hanno una scadenza scritta non ancora passata,
+# cercate fino a giorni_recenti giorni fa.
+giorni_recenti = 30
 giorni_scadenza = 3     # "in scadenza" = scade entro N giorni
 invia_se_vuoto = false  # true = manda la mail anche se non c'è niente
 orari = ["08:00"]      # solo con Docker (servizio.py): es. ["08:00", "18:30"]
