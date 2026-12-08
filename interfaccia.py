@@ -185,6 +185,7 @@ class Gestore(BaseHTTPRequestHandler):
                 "parole_inutili": cfg["filtro_promo"]["parole_inutili"],
                 "orari": [orari] if isinstance(orari, str) else orari,
                 "analisi_account": an.get("account", ""),
+                "account": [a["email"] for a in cfg["account"]],
                 "pianificazione": self.server.pianificazione,
             })
         self._invia(404, b"non trovato", "text/plain")
@@ -264,6 +265,12 @@ class Gestore(BaseHTTPRequestHandler):
         try:
             richiesta = json.loads(self._corpo() or b"{}")
             campo = richiesta.get("campo")
+            if campo == "analisi_account":
+                email = str(richiesta.get("valori") or "").strip()
+                if email.lower() not in {a["email"].lower() for a in self._config()["account"]}:
+                    raise ValueError("Scegli uno degli account del config.")
+                modifica_config.salva(self.server.config, "analisi", "account", email)
+                return self._json({"ok": True, "valori": email})
             if campo not in CAMPI_MODIFICABILI:
                 raise ValueError("Campo sconosciuto.")
             valori = pulisci_valori(campo, richiesta.get("valori"))
@@ -390,6 +397,8 @@ border:1px solid var(--bordo);background:var(--bg);font-size:.9rem;max-width:100
 .chip span{overflow-wrap:anywhere}
 .chip button{background:none;color:var(--sub);padding:2px 7px;font-size:1.05rem;line-height:1;border-radius:99px}
 .chip button:hover{color:var(--peri)}
+select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--bordo);
+background:var(--bg);color:var(--txt);max-width:60%}
 .riga-orario{display:flex;gap:10px;align-items:center;margin-top:8px;max-width:320px}
 """
 
@@ -456,7 +465,10 @@ PAGINA = """<!doctype html><html lang="it"><head><meta charset="utf-8">
 <div id="scheda-analisi" class="scheda" role="tabpanel" hidden>
 <section class="card">
   <h2>Analisi promo</h2>
-  <p class="desc">Promo buone e in scadenza di <b id="an-account">…</b>. Solo lettura.</p>
+  <p class="desc">Trova le promo buone e quelle in scadenza. Solo lettura: non sposta e non cancella nulla.</p>
+  <label class="riga"><span class="email">Account da analizzare</span>
+    <select id="an-account" aria-label="Account da analizzare"></select></label>
+  <span class="stato" id="stato-account"></span>
   <label class="riga"><input type="checkbox" id="invia">
     <span>Invia anche la mail di riepilogo</span></label>
   <div class="azioni" style="margin-top:10px">
@@ -662,6 +674,27 @@ function prossimo(orari) {
   return oggi ? oggi + " di oggi" : orari[0] + " di domani";
 }
 
+function sceltaAccount() {
+  const sel = $("#an-account"), msg = $("#stato-account");
+  const attuale = impostazioni.analisi_account || "";
+  sel.innerHTML = "";
+  if (!attuale) sel.add(new Option("— scegli l'account —", ""));
+  for (const e of impostazioni.account) sel.add(new Option(e, e));
+  sel.value = impostazioni.account.find(e => e.toLowerCase() === attuale.toLowerCase()) || "";
+  analizza.disabled = !sel.value;
+  if (!attuale) segnala(msg, "Scegli l'account: senza, l'analisi e la mail automatica non partono.", "err");
+  sel.onchange = async () => {
+    if (!sel.value) return;
+    try {
+      const r = await api("/api/impostazioni", {campo: "analisi_account", valori: sel.value});
+      impostazioni.analisi_account = r.valori;
+      if (sel.options[0].value === "") sel.remove(0);
+      analizza.disabled = false;
+      segnala(msg, "Salvato ✓", "ok");
+    } catch (e) { segnala(msg, e.message, "err"); }
+  };
+}
+
 async function caricaImpostazioni() {
   try {
     impostazioni = await api("/api/impostazioni");
@@ -669,8 +702,7 @@ async function caricaImpostazioni() {
   editorElenco("domini", "es. fastbet.it, Netwin");
   editorElenco("parole_interessanti", "es. ricarica, free bet");
   editorElenco("parole_inutili", "es. sondaggio, classifica");
-  $("#an-account").textContent = impostazioni.analisi_account || "nessun account (manca [analisi] account nel config)";
-  analizza.disabled = !impostazioni.analisi_account;
+  sceltaAccount();
   $("#nota-orari").textContent = impostazioni.pianificazione
     ? "Ogni giorno a questi orari ti arriva la mail di riepilogo. Le modifiche valgono subito."
     : "Attenzione: l'invio automatico funziona solo con Docker (servizio.py). Qui puoi comunque modificare gli orari.";
