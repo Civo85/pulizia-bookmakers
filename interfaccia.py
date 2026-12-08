@@ -233,6 +233,13 @@ class Gestore(BaseHTTPRequestHandler):
             return self._json({"errore": str(e)}, 400)
 
         op = richiesta.get("operazione")
+        if op == "perche":
+            cerca = str(richiesta.get("testo") or "").replace('"', " ").strip()[:100]
+            if not cerca:
+                return self._json({"errore": "Scrivi cosa cercare (es. domusbet)."}, 400)
+            if not self.server.lavoro.avvia(f'Perché "{cerca}"', lambda: analisi.spiega(cfg, cerca)):
+                return self._json({"errore": "C'è già un'operazione in corso."}, 409)
+            return self._json({"ok": True})
         if op == "analisi":  # usa l'account di [analisi], non le caselle
             invia = bool(richiesta.get("invia"))
             titolo = "Analisi promo" + (" con invio mail" if invia else "")
@@ -477,6 +484,14 @@ PAGINA = """<!doctype html><html lang="it"><head><meta charset="utf-8">
 </section>
 
 <section class="card">
+  <h2>Perché una promo non compare?</h2>
+  <p class="desc">Scrivi il nome del bookmaker o una parola dell'oggetto: per ogni mail trovata
+  ti spiego se è proposta o esclusa, e perché.</p>
+  <div class="aggiungi"><input type="text" id="perche-testo" placeholder="es. domusbet" aria-label="Cosa cercare">
+  <button class="secondario" id="perche" type="button">Controlla</button></div>
+</section>
+
+<section class="card">
   <h2>Invio automatico della mail</h2>
   <p class="desc" id="nota-orari"></p>
   <div id="orari" class="lista-orari"></div>
@@ -579,6 +594,8 @@ avvia.onclick = () => {
   lancia({account, operazione: op(), dettagli: $("#dettagli").checked, minimo: +$("#minimo").value});
 };
 analizza.onclick = () => lancia({operazione: "analisi", invia: $("#invia").checked});
+$("#perche").onclick = () => lancia({operazione: "perche", testo: $("#perche-testo").value});
+$("#perche-testo").addEventListener("keydown", e => { if (e.key === "Enter") $("#perche").click(); });
 
 /* ---------- editor di elenchi (mittenti, parole) */
 function separa(testo) {

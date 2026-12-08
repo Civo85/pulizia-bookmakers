@@ -127,5 +127,51 @@ class TestAnalisiCompleta(unittest.TestCase):
         self.assertIn("#all/385", corpo)            # link a Gmail (901 in esadecimale)
 
 
+class TestPerche(unittest.TestCase):
+    def test_spiegazione(self):
+        import contextlib
+        import io
+
+        def mail(da, oggetto, corpo, giorno):
+            m = EmailMessage()
+            m["From"], m["Subject"] = da, oggetto
+            m["Date"] = format_datetime(dt.datetime(2026, 12, giorno, 9, 0).astimezone())
+            m.set_content(corpo)
+            return m.as_bytes()
+
+        posta = [
+            mail("Domusbet <promo@news.domusbet.it>", "200% di bonus ricarica per te",
+                 "Ricarica ora: offerta valida solo oggi. Regolamento valido fino al 31/12/2026.", 7),
+            mail("Pippobet <info@pippobet.com>", "Bonus del 50%", "Approfittane", 7),
+        ]
+
+        class Gmail:
+            def __init__(self, host): pass
+            def login(self, u, p): pass
+            def logout(self): pass
+            def list(self): return "OK", [b'(\\All) "/" "[Gmail]/Tutti i messaggi"']
+            def select(self, f, readonly): assert readonly; return "OK", [b"1"]
+
+            def uid(self, cmd, *a):
+                assert cmd in ("SEARCH", "FETCH")
+                if cmd == "SEARCH":
+                    return "OK", [b"0 1"]
+                return "OK", [(f"{u} (UID {u} BODY[] {{1}}".encode(), posta[int(u)])
+                              for u in a[0].split(",")]
+
+        imaplib.IMAP4_SSL = Gmail
+        cfg = pulizia.carica_config(RADICE / "config.example.toml")
+        cfg["analisi"]["account"] = cfg["account"][0]["email"]
+        uscita = io.StringIO()
+        with contextlib.redirect_stdout(uscita):
+            self.assertTrue(analisi.spiega(cfg, "bonus", oggi=dt.date(2026, 12, 8)))
+        testo = uscita.getvalue()
+        self.assertIn("Mittente in lista (domusbet.it)", testo)
+        self.assertIn("l'oggetto contiene 'ricarica', 'bonus'", testo)
+        self.assertIn('dalla frase: "valida solo oggi"', testo)
+        self.assertIn("ESCLUSA: già scaduta (07/12)", testo)
+        self.assertIn('aggiungi "pippobet.com" in Pulizia', testo)
+
+
 if __name__ == "__main__":
     unittest.main()

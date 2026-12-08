@@ -99,6 +99,12 @@ L'analisi ragiona per settimana (lunedì–domenica):
   scritta non ancora passata (promo a cavallo di settimana), cercate fino a
   `giorni_recenti` giorni fa (default 30).
 
+**Perché una promo non compare?** Nella scheda Analisi (o con
+`python3 analisi.py --perche domusbet`) scrivi il nome del bookmaker o una
+parola dell'oggetto: per ogni mail trovata viene spiegato se il mittente è in
+lista, quale parola l'ha classificata, quale frase ha dato la scadenza e
+quindi se è proposta o esclusa.
+
 **Pianificazione su Windows**: doppio clic su `pianifica_analisi.bat`. Crea
 l'attività "Analisi promo bookmaker" che ogni giorno alle 8:00 lancia
 `analisi_giornaliera.bat` (se il PC è spento, parte all'accensione). L'esito

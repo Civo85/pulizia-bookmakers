@@ -4,6 +4,8 @@ e manda una mail di riepilogo. Pensato per girare in automatico ogni mattina.
 
 Uso:   py analisi.py            analizza e invia la mail di riepilogo
        py analisi.py --prova    mostra il riepilogo a schermo, senza inviare
+       py analisi.py --perche domusbet
+                                spiega perché le mail con "domusbet" sono proposte o escluse
        py analisi.py -c C:\\percorso\\config.toml
 
 Configurazione in config.toml, sezione [analisi] (vedi config.example.toml).
@@ -150,31 +152,40 @@ def _data_valida(g: int, m: int, a: int | None, base: dt.date) -> dt.date | None
     return d
 
 
-def trova_scadenza(testo: str, base: dt.date) -> dt.date | None:
-    """La scadenza più vicina citata nel testo (non prima della data della mail)."""
-    candidati: list[dt.date] = []
+def scadenze_candidate(testo: str, base: dt.date) -> list[tuple[dt.date, str]]:
+    """Tutte le scadenze citate nel testo, ognuna con la frase che l'ha prodotta."""
+    candidati: list[tuple[dt.date, str]] = []
+
+    def aggiungi(d: dt.date, m: re.Match) -> None:
+        candidati.append((d, " ".join(m.group(0).split())))
+
     for regex in RE_DATE:
         for m in regex.finditer(testo):
             g, mese, anno = m.group(1), m.group(2), m.group(3)
             mese = MESI[mese[:3].lower()] if mese.isalpha() else int(mese)
             d = _data_valida(int(g), mese, int(anno) if anno else None, base)
             if d:
-                candidati.append(d)
-    if RE_OGGI.search(testo):
-        candidati.append(base)
-    if RE_DOMANI.search(testo):
-        candidati.append(base + dt.timedelta(days=1))
+                aggiungi(d, m)
+    if m := RE_OGGI.search(testo):
+        aggiungi(base, m)
+    if m := RE_DOMANI.search(testo):
+        aggiungi(base + dt.timedelta(days=1), m)
     for m in RE_ORE.finditer(testo):
         ore = int(m.group(1))
         if 1 <= ore <= 168:
-            candidati.append(base + dt.timedelta(days=ore // 24))
+            aggiungi(base + dt.timedelta(days=ore // 24), m)
     for m in RE_SETTIMANA.finditer(testo):
         giorno = GIORNI[m.group(1).lower()]
-        candidati.append(base + dt.timedelta(days=(giorno - base.weekday()) % 7))
-    if RE_WEEKEND.search(testo):
-        candidati.append(base + dt.timedelta(days=(6 - base.weekday()) % 7))
-    validi = [d for d in candidati if base <= d <= base + dt.timedelta(days=400)]
-    return min(validi) if validi else None
+        aggiungi(base + dt.timedelta(days=(giorno - base.weekday()) % 7), m)
+    if m := RE_WEEKEND.search(testo):
+        aggiungi(base + dt.timedelta(days=(6 - base.weekday()) % 7), m)
+    return [(d, f) for d, f in candidati if base <= d <= base + dt.timedelta(days=400)]
+
+
+def trova_scadenza(testo: str, base: dt.date) -> dt.date | None:
+    """La scadenza più vicina citata nel testo (non prima della data della mail)."""
+    candidati = scadenze_candidate(testo, base)
+    return min(d for d, _ in candidati) if candidati else None
 
 
 # ---------------------------------------------------------------- analisi
@@ -389,15 +400,131 @@ def esegui_analisi(cfg: dict, invia_mail: bool, oggi: dt.date | None = None) -> 
     return True
 
 
+def _parole_trovate(testo: str, parole: list[str]) -> list[str]:
+    t = testo.lower()
+    return [p for p in parole if p.lower() in t]
+
+
+def _mittente_in_lista(nome: str, indirizzo: str, domini: list[str]) -> list[str]:
+    """Voci della lista mittenti che corrispondono (stima: la ricerca vera la fa Gmail)."""
+    testo = f"{nome} {indirizzo}".lower().replace(" ", "")
+    dominio = indirizzo.lower().rsplit("@", 1)[-1]
+    return [d for d in domini
+            if dominio == d.lower() or dominio.endswith("." + d.lower())
+            or d.lower().replace(" ", "") in testo]
+
+
+def spiega(cfg: dict, cerca: str, oggi: dt.date | None = None, massimo: int = 10) -> bool:
+    """Per le mail che contengono `cerca`, spiega passo per passo se e perché
+    l'analisi le propone o le esclude. Solo lettura."""
+    an = {**ANALISI_DEFAULT, **cfg.get("analisi", {})}
+    account = next((a for a in cfg["account"] if a["email"].lower() == str(an["account"]).lower()), None)
+    if not account:
+        print("ERRORE: scegli prima l'account da analizzare.")
+        return False
+    oggi = oggi or dt.date.today()
+    lunedi, domenica = settimana(oggi)
+    filtro = cfg["filtro_promo"]
+    soglia = int(an["giorni_scadenza"])
+    indietro = max(int(an["giorni_recenti"]), (oggi - lunedi).days)
+    cerca = cerca.replace('"', " ").strip()
+    print(f"=== Mail con \"{cerca}\" su {account['email']}, ultimi {indietro} giorni ===")
+    print(f"Settimana corrente: lunedì {lunedi:%d/%m} – domenica {domenica:%d/%m}\n")
+
+    conn = imaplib.IMAP4_SSL(pulizia.IMAP_HOST)
+    try:
+        conn.login(account["email"], pulizia.password_per(account))
+        conn.select(f'"{pulizia.cartella_speciale(conn, chr(92) + "All")}"', readonly=True)
+        uids = pulizia.cerca(conn, f'"{cerca}" newer_than:{indietro + 1}d')
+        if not uids:
+            print("Nessuna mail trovata. Prova con un'altra parola (es. il nome del bookmaker).")
+            return True
+        uids = uids[-massimo:]  # le più recenti
+        if len(uids) == massimo:
+            print(f"(mostro le {massimo} più recenti)\n")
+        typ, dati = conn.uid("FETCH", b",".join(uids).decode(), "(UID BODY.PEEK[])")
+    finally:
+        try:
+            conn.logout()
+        except Exception:
+            pass
+
+    messaggi = [email.message_from_bytes(p[1]) for p in dati if isinstance(p, tuple)]
+    for n, msg in enumerate(reversed(messaggi), 1):
+        oggetto = pulizia.decodifica(msg.get("Subject"))
+        nome, indirizzo = parseaddr(pulizia.decodifica(msg.get("From")))
+        testo = testo_della_mail(msg)
+        try:
+            ricevuta = parsedate_to_datetime(msg.get("Date")).astimezone().date()
+        except (TypeError, ValueError):
+            ricevuta = oggi
+        print(f"{n}. {oggetto}")
+        print(f"   Da: {nome} <{indirizzo}> — ricevuta {GIORNI_IT[ricevuta.weekday()]} {ricevuta:%d/%m}")
+
+        voci = _mittente_in_lista(nome, indirizzo, cfg["bookmakers"]["domini"])
+        if voci:
+            print(f"   ✓ Mittente in lista ({', '.join(voci)})")
+        else:
+            dominio = indirizzo.rsplit("@", 1)[-1] if "@" in indirizzo else indirizzo
+            print(f"   ✗ ESCLUSA: mittente non nella lista dei bookmaker. Se è un bookmaker, "
+                  f"aggiungi \"{dominio}\" in Pulizia → Mittenti bookmaker.\n")
+            continue
+
+        inutili = _parole_trovate(oggetto, filtro["parole_inutili"])
+        buone = _parole_trovate(oggetto, filtro["parole_interessanti"])
+        if inutili:
+            print(f"   ✗ ESCLUSA: promo inutile, l'oggetto contiene {', '.join(repr(p) for p in inutili)}"
+                  " (le parole inutili hanno la precedenza).\n")
+            continue
+        if buone:
+            print(f"   ✓ Promo buona: l'oggetto contiene {', '.join(repr(p) for p in buone)}")
+        else:
+            inizio = testo[:500]
+            buone_t = _parole_trovate(inizio, filtro["parole_interessanti"])
+            inutili_t = _parole_trovate(inizio, filtro["parole_inutili"])
+            if buone_t and not inutili_t:
+                print(f"   ✓ Promo buona: l'inizio del testo contiene {', '.join(repr(p) for p in buone_t)}")
+            else:
+                motivo = (f"l'inizio del testo contiene parole inutili ({', '.join(repr(p) for p in inutili_t)})"
+                          if inutili_t else "né l'oggetto né l'inizio del testo contengono parole delle promo buone")
+                print(f"   ✗ ESCLUSA: {motivo}.\n")
+                continue
+
+        candidati = scadenze_candidate(f"{oggetto}\n{testo}", ricevuta)
+        if candidati:
+            scadenza, frase = min(candidati)
+            print(f"   • Scadenza {GIORNI_IT[scadenza.weekday()]} {scadenza:%d/%m}, dalla frase: \"{frase}\"")
+            altre = sorted({f"{d:%d/%m} (\"{f}\")" for d, f in candidati if d != scadenza})
+            if altre:
+                print(f"     altre date trovate (vale la più vicina): {'; '.join(altre)}")
+        elif ricevuta < lunedi:
+            print("   ✗ ESCLUSA: ricevuta in una settimana precedente e senza scadenza scritta.\n")
+            continue
+        else:
+            scadenza = domenica
+            print(f"   • Nessuna scadenza scritta: vale fino a domenica {domenica:%d/%m}")
+
+        if scadenza < oggi:
+            print(f"   ✗ ESCLUSA: già scaduta ({scadenza:%d/%m}).\n")
+        elif (scadenza - oggi).days <= soglia:
+            print("   → PROPOSTA tra le promo IN SCADENZA.\n")
+        else:
+            print("   → PROPOSTA tra le ALTRE PROMO BUONE.\n")
+    return True
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-c", "--config", default=Path(__file__).with_name("config.toml"), type=Path)
     ap.add_argument("--prova", action="store_true", help="mostra il riepilogo senza inviare la mail")
+    ap.add_argument("--perche", metavar="TESTO",
+                    help="spiega perché le mail che contengono TESTO sono proposte o escluse")
     args = ap.parse_args()
     print(f"[{dt.datetime.now():%d/%m/%Y %H:%M}]")
     try:
-        ok = esegui_analisi(pulizia.carica_config(args.config), invia_mail=not args.prova)
+        cfg = pulizia.carica_config(args.config)
+        ok = spiega(cfg, args.perche) if args.perche else esegui_analisi(cfg, invia_mail=not args.prova)
     except Exception as e:
         print(f"ERRORE: {e}")
         ok = False
